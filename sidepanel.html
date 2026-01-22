@@ -1,0 +1,58 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Side Reader</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="row">
+        <button class="btn" id="btnOpenPdf">PDF</button>
+        <button class="btn" id="btnOpenEpub">EPUB</button>
+
+        <div class="spacer"></div>
+
+        <span class="status" id="status"></span>
+      </div>
+
+      <!-- Controles PDF -->
+      <div class="row controls" id="pdfControls" hidden>
+        <button class="btn" id="pdfPrev">◀</button>
+        <button class="btn" id="pdfNext">▶</button>
+
+        <span class="muted">Página</span>
+        <input class="inp small" id="pdfPageInput" type="number" min="1" />
+        <span class="muted" id="pdfPageTotal">/ ?</span>
+
+        <div class="divider"></div>
+
+        <button class="btn" id="pdfZoomOut">−</button>
+        <button class="btn" id="pdfZoomIn">+</button>
+        <button class="btn" id="pdfFitWidth">Fit</button>
+
+        <span class="muted" id="pdfZoomLabel">100%</span>
+      </div>
+
+      <!-- Controles EPUB -->
+      <div class="row controls" id="epubControls" hidden>
+        <button class="btn" id="epubPrev">◀</button>
+        <button class="btn" id="epubNext">▶</button>
+
+        <select class="inp" id="epubToc">
+          <option value="">Tabla de contenidos…</option>
+        </select>
+      </div>
+
+      <input id="filePdf" type="file" accept="application/pdf" hidden />
+      <input id="fileEpub" type="file" accept=".epub,application/epub+zip" hidden />
+    </header>
+
+    <main id="viewer" class="viewer"></main>
+    
+    <script src="libs/epubjs/jszip.min.js"></script>
+    <script src="libs/epubjs/epub.min.js"></script>
+    <script type="module" src="sidepanel.js"></script>
+  </body>
+</html>

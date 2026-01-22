@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Side Reader (PDF/EPUB)",
+  "version": "1.0.0",
+  "action": { "default_title": "Abrir lector" },
+  "background": { "service_worker": "service_worker.js", "type": "module" },
+  "side_panel": { "default_path": "sidepanel.html" },
+  "permissions": ["sidePanel", "storage"],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "libs/pdfjs/*",
+        "libs/pdfjs/**",
+        "libs/epubjs/*",
+        "libs/epubjs/**"
+      ],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}
