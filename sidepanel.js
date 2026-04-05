@@ -1,14 +1,85 @@
 import * as pdfjsLib from "./libs/pdfjs/pdf.mjs";
 
+
+const STORE_KEY = "side_reader_state";
 const $ = (id) => document.getElementById(id);
 
 const statusEl = $("status");
 const viewer = $("viewer");
 
-const btnOpenPdf = $("btnOpenPdf");
-const btnOpenEpub = $("btnOpenEpub");
-const filePdf = $("filePdf");
-const fileEpub = $("fileEpub");
+// Click/tap: izquierda = prev, derecha = next
+viewer.addEventListener("click", async (e) => {
+  // evita que click en controles/inputs dispare navegación
+  if (e.target.closest("header")) return;
+
+  const rect = viewer.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const isRight = x > rect.width / 2;
+
+  await goByDirection(isRight ? "next" : "prev");
+});
+
+// Swipe: detecta horizontal
+let touchStartX = 0;
+let touchStartY = 0;
+
+viewer.addEventListener("touchstart", (e) => {
+  const t = e.touches?.[0];
+  if (!t) return;
+  touchStartX = t.clientX;
+  touchStartY = t.clientY;
+}, { passive: true });
+
+viewer.addEventListener("touchend", async (e) => {
+  const t = e.changedTouches?.[0];
+  if (!t) return;
+
+  const dx = t.clientX - touchStartX;
+  const dy = t.clientY - touchStartY;
+
+  // ignora si fue más vertical que horizontal
+  if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return;
+
+  await goByDirection(dx < 0 ? "next" : "prev");
+}, { passive: true });
+
+async function goByDirection(dir) {
+  if (currentMode === "pdf" && pdfDoc) {
+    pdfPage = clampPdfPage(pdfPage + (dir === "next" ? 1 : -1));
+    return renderPdfPage();
+  }
+  if (currentMode === "epub" && epubRendition) {
+    return dir === "next" ? epubRendition.next() : epubRendition.prev();
+  }
+}
+
+const btnTheme = $("btnTheme");
+
+async function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  await saveState({ theme });
+  btnTheme.textContent = theme === "dark" ? "☀️" : "🌙";
+
+  if (currentMode === "epub" && epubRendition?.themes) {
+    epubRendition.themes.select(theme);
+  }
+}
+
+btnTheme.addEventListener("click", async () => {
+  const cur = document.documentElement.dataset.theme || "light";
+  await applyTheme(cur === "dark" ? "light" : "dark");
+});
+
+// Al iniciar
+(async () => {
+  const state = await loadState();
+  const saved = state?.theme;
+  const prefersDark = window.matchMedia?.("(prefers-color-scheme: dark)")?.matches;
+  await applyTheme(saved || (prefersDark ? "dark" : "light"));
+})();
+
+const btnOpen = $("btnOpen");
+const fileAny = $("fileAny");
 
 const pdfControls = $("pdfControls");
 const pdfPrev = $("pdfPrev");
@@ -35,7 +106,6 @@ function showMode(mode) {
   epubControls.hidden = mode !== "epub";
 }
 
-const STORE_KEY = "side_reader_state";
 
 // -------------------- Estado --------------------
 let currentMode = null;
@@ -50,6 +120,7 @@ let pdfLastViewportWidth = null;
 let epubBook = null;
 let epubRendition = null;
 let epubCurrentCfi = null;
+
 
 // -------------------- Persistencia --------------------
 async function loadState() {
@@ -177,6 +248,23 @@ async function openEpubFromFile(file) {
     height: "100%",
     spread: "none"
   });
+  
+  if (epubRendition?.themes) {
+  epubRendition.themes.register("dark", { body: { background: "#0b0f14", color: "#e5e7eb" } });
+  epubRendition.themes.register("light", { body: { background: "#ffffff", color: "#111827" } });
+
+  const theme = document.documentElement.dataset.theme || "light";
+  epubRendition.themes.select(theme);
+}
+
+  epubRendition.on("relocated", async (location) => {
+    const startCfi = location?.start?.cfi || null;
+    await saveState({ mode: "epub", epub: { cfi: startCfi } });
+
+    // 🔥 Sync TOC: intenta mapear el href actual a un item del TOC
+    const href = location?.start?.href || null; // depende versión, pero suele estar
+    if (href) syncTocByHref(href);
+});
 
   // TOC
   epubToc.innerHTML = `<option value="">Tabla de contenidos…</option>`;
@@ -203,26 +291,62 @@ async function openEpubFromFile(file) {
   setStatus("EPUB listo");
 }
 
+function normalizeHref(href) {
+  // elimina fragmentos (#...) y normaliza
+  return (href || "").split("#")[0];
+}
+
+function syncTocByHref(currentHref) {
+  const cur = normalizeHref(currentHref);
+  if (!cur) return;
+
+  // Busca el match más cercano (exacto por archivo)
+  const opts = Array.from(epubToc.options);
+  const found = opts.find(o => normalizeHref(o.value) === cur);
+
+  if (found && epubToc.value !== found.value) {
+    epubToc.value = found.value;
+  }
+}
+
 async function epubGo(href) {
   if (!epubRendition || !href) return;
   await epubRendition.display(href);
 }
 
 // -------------------- Eventos UI --------------------
-btnOpenPdf.addEventListener("click", () => filePdf.click());
-btnOpenEpub.addEventListener("click", () => fileEpub.click());
+btnOpen.addEventListener("click", () => fileAny.click());
 
-filePdf.addEventListener("change", async () => {
-  const f = filePdf.files?.[0];
+fileAny.addEventListener("change", async () => {
+  const f = fileAny.files?.[0];
   if (!f) return;
-  await openPdfFromFile(f);
+
+  const kind = await detectKind(f);
+  if (kind === "pdf") return openPdfFromFile(f);
+  if (kind === "epub") return openEpubFromFile(f);
+
+  setStatus("Archivo no soportado. Usa PDF o EPUB.");
 });
 
-fileEpub.addEventListener("change", async () => {
-  const f = fileEpub.files?.[0];
-  if (!f) return;
-  await openEpubFromFile(f);
-});
+async function detectKind(file) {
+  const name = (file.name || "").toLowerCase();
+  const type = (file.type || "").toLowerCase();
+
+  // 1) Por MIME / extensión
+  if (type.includes("pdf") || name.endsWith(".pdf")) return "pdf";
+  if (type.includes("epub") || name.endsWith(".epub")) return "epub";
+
+  // 2) Por firma (magic bytes)
+  const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+
+  // PDF: "%PDF"
+  if (head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46) return "pdf";
+
+  // ZIP (EPUB es ZIP): "PK"
+  if (head[0] === 0x50 && head[1] === 0x4b) return "epub";
+
+  return null;
+}
 
 // PDF controls
 pdfPrev.addEventListener("click", () => {

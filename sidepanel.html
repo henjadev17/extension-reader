@@ -8,9 +8,9 @@
   </head>
   <body>
     <header class="topbar">
+        <button class="btn" id="btnTheme">🌙</button>
       <div class="row">
-        <button class="btn" id="btnOpenPdf">PDF</button>
-        <button class="btn" id="btnOpenEpub">EPUB</button>
+        <button class="btn" id="btnOpen">Abrir</button>
 
         <div class="spacer"></div>
 
@@ -45,12 +45,11 @@
         </select>
       </div>
 
-      <input id="filePdf" type="file" accept="application/pdf" hidden />
-      <input id="fileEpub" type="file" accept=".epub,application/epub+zip" hidden />
+      <input id="fileAny" type="file" accept=".pdf,.epub,application/pdf,application/epub+zip" hidden />
     </header>
 
     <main id="viewer" class="viewer"></main>
-    
+
     <script src="libs/epubjs/jszip.min.js"></script>
     <script src="libs/epubjs/epub.min.js"></script>
     <script type="module" src="sidepanel.js"></script>

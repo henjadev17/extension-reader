@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Side Reader (PDF/EPUB)",
+  "name": "My Mobile Reader",
   "version": "1.0.0",
   "action": { "default_title": "Abrir lector" },
   "background": { "service_worker": "service_worker.js", "type": "module" },
